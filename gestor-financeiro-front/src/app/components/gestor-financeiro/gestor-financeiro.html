@@ -1,0 +1,168 @@
+<div class="container">
+    <header class="topo">
+        <h1>Gestor Financeiro Pessoal</h1>
+        <p>Controle de receitas, despesas e categorias</p>
+    </header>
+
+    <!-- Cards de Resumo e Saldo -->
+    <section class="resumo">
+        <div class="card-resumo receita">
+            <span>Receitas</span>
+            <strong>{{ totalReceitas | currency:'BRL' }}</strong>
+        </div>
+        <div class="card-resumo despesa">
+            <span>Despesas</span>
+            <strong>{{ totalDespesas | currency:'BRL' }}</strong>
+        </div>
+        <div class="card-resumo saldo" [class.negativo]="saldo < 0">
+            <span>Saldo Real</span>
+            <strong>{{ saldo | currency:'BRL' }}</strong>
+        </div>
+    </section>
+
+    <div class="grid-principal">
+        <!-- Formulário de Cadastro / Edição -->
+        <section class="painel">
+            <h2>{{ editandoId ? 'Editar Movimentação' : 'Nova Movimentação' }}</h2>
+
+            <form (ngSubmit)="salvar()" class="formulario">
+                <div class="campo">
+                    <label>Descrição</label>
+                    <input type="text" [(ngModel)]="descricao" name="descricao"
+                        placeholder="Ex.: Salário, Supermercado..." required />
+                </div>
+
+                <div class="linha-dupla">
+                    <div class="campo">
+                        <label>Tipo</label>
+                        <select [(ngModel)]="tipo" name="tipo">
+                            <option value="receita">Receita (Entrada)</option>
+                            <option value="despesa">Despesa (Saída)</option>
+                        </select>
+                    </div>
+
+                    <div class="campo">
+                        <label>Categoria</label>
+                        <select [(ngModel)]="categoria" name="categoria">
+                            @for (cat of categoriasDisponiveis; track cat) {
+                            <option [value]="cat">{{ cat }}</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+
+                <div class="linha-dupla">
+                    <div class="campo">
+                        <label>Valor (R$)</label>
+                        <input type="number" step="0.01" min="0.01" [(ngModel)]="valor" name="valor" placeholder="0,00"
+                            required />
+                    </div>
+
+                    <div class="campo">
+                        <label>Data</label>
+                        <input type="date" [(ngModel)]="data" name="data" required />
+                    </div>
+                </div>
+
+                <div class="acoes-form">
+                    <button type="submit" class="btn-primario" [disabled]="salvando">
+                        {{ salvando ? 'Salvando...' : (editandoId ? 'Atualizar' : 'Adicionar') }}
+                    </button>
+
+                    @if (editandoId) {
+                    <button type="button" class="btn-secundario" (click)="limparFormulario()">
+                        Cancelar
+                    </button>
+                    }
+                </div>
+            </form>
+
+            @if (erro) {
+            <p class="erro">{{ erro }}</p>
+            }
+        </section>
+
+        <!-- BÔNUS: Gráfico de Pizza por Categoria -->
+        <section class="painel">
+            <h2>Distribuição por Categoria</h2>
+
+            @if (dadosGrafico.length === 0) {
+            <p class="vazio">Sem dados para exibir no gráfico.</p>
+            } @else {
+            <div class="grafico-box">
+                <div class="pizza" [style.background]="estiloPizza"></div>
+
+                <ul class="legenda">
+                    @for (item of dadosGrafico; track item.categoria) {
+                    <li>
+                        <span class="bolinha" [style.background-color]="item.cor"></span>
+                        <span class="leg-nome">{{ item.categoria }}</span>
+                        <strong>{{ item.percentual | number:'1.1-1' }}%</strong>
+                        <small>({{ item.total | currency:'BRL' }})</small>
+                    </li>
+                    }
+                </ul>
+            </div>
+            }
+        </section>
+    </div>
+
+    <!-- Filtros e Listagem -->
+    <section class="painel">
+        <div class="cabecalho-lista">
+            <h2>Movimentações</h2>
+
+            <div class="filtros">
+                <select [(ngModel)]="filtroTipo" name="filtroTipo">
+                    <option value="TODOS">Todos os tipos</option>
+                    <option value="receita">Somente Receitas</option>
+                    <option value="despesa">Somente Despesas</option>
+                </select>
+
+                <select [(ngModel)]="filtroCategoria" name="filtroCategoria">
+                    <option value="TODAS">Todas as categorias</option>
+                    @for (cat of categoriasDisponiveis; track cat) {
+                    <option [value]="cat">{{ cat }}</option>
+                    }
+                </select>
+
+                <button type="button" class="btn-secundario" (click)="carregar()" [disabled]="carregando">
+                    Recarregar
+                </button>
+            </div>
+        </div>
+
+        @if (carregando) {
+        <p>Carregando movimentações...</p>
+        } @else if (movimentacoesFiltradas.length === 0) {
+        <p class="vazio">Nenhuma movimentação encontrada.</p>
+        } @else {
+        <div class="lista">
+            @for (m of movimentacoesFiltradas; track m._id) {
+            <div class="item-mov" [style.border-left-color]="obterCorCategoria(m.categoria)">
+                <div class="info-mov">
+                    <div class="titulo-linha">
+                        <strong>{{ m.descricao }}</strong>
+                        <span class="badge-categoria" [style.background-color]="obterCorCategoria(m.categoria)">
+                            {{ m.categoria }}
+                        </span>
+                    </div>
+                    <small>Data: {{ m.data }} • Tipo: {{ m.tipo | uppercase }}</small>
+                </div>
+
+                <div class="direita-mov">
+                    <span class="valor" [class.entrada]="m.tipo === 'receita'" [class.saida]="m.tipo === 'despesa'">
+                        {{ m.tipo === 'receita' ? '+' : '-' }} {{ m.valor | currency:'BRL' }}
+                    </span>
+
+                    <div class="botoes-item">
+                        <button type="button" class="btn-editar" (click)="prepararEdicao(m)">Editar</button>
+                        <button type="button" class="btn-excluir" (click)="excluir(m._id)">Excluir</button>
+                    </div>
+                </div>
+            </div>
+            }
+        </div>
+        }
+    </section>
+</div>
